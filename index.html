@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#FFF8E7">
+<title>Nanou</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="sun-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nanou">
+<style>
+  html, body { margin: 0; height: 100%; background: #FFF8E7; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #3B2A14; }
+  iframe { border: 0; display: block; width: 100%; height: 100vh; height: 100dvh; }
+  .boite { display: none; box-sizing: border-box; min-height: 100%; padding: 40px 24px; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+  .boite img { width: 96px; height: 96px; }
+  .boite p { margin: 0; max-width: 320px; line-height: 1.45; font-size: 15px; }
+  .boite input { width: 100%; max-width: 340px; box-sizing: border-box; font-size: 15px; padding: 13px 14px; border: 1px solid #E5CF9F; border-radius: 12px; background: #fff; }
+  .boite button { width: 100%; max-width: 340px; height: 50px; border: 0; border-radius: 14px; background: #F2B33D; color: #3B2A14; font-size: 16px; font-weight: 800; }
+</style>
+</head>
+<body>
+<div class="boite" id="reglage">
+  <img src="sun-192.png" alt="">
+  <p><b>Bienvenue dans Nanou.</b><br>Ouvre une fois le lien personnel que Clément t'a envoyé, ou colle ici l'adresse de l'app (elle finit par /exec).</p>
+  <input id="adresse" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+  <button id="ok">Enregistrer</button>
+</div>
+<iframe id="app" title="Nanou" allow="clipboard-write" hidden></iframe>
+<script>
+  // L'adresse de l'app n'est pas écrite dans ce fichier public : elle est gardée sur le téléphone.
+  // On la donne une seule fois, avec un lien du type https://jabsonfire.github.io/nanou/#<identifiant du déploiement>.
+  var CLE = 'nanou_adresse';
+  function lire() { try { return localStorage.getItem(CLE); } catch (e) { return null; } }
+  function garder(v) { try { localStorage.setItem(CLE, v); } catch (e) {} }
+  function normaliser(v) {
+    v = String(v || '').trim();
+    if (/^[\w-]{30,}$/.test(v)) v = 'https://script.google.com/macros/s/' + v + '/exec';
+    return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v) ? v : null;
+  }
+
+  var recu = normaliser(decodeURIComponent(location.hash.slice(1)));
+  if (recu) { garder(recu); history.replaceState(null, '', location.pathname + location.search); }
+  var APP = lire();
+
+  if (!APP) {
+    document.getElementById('reglage').style.display = 'flex';
+    document.getElementById('ok').onclick = function () {
+      var v = normaliser(document.getElementById('adresse').value);
+      if (!v) { alert('Cette adresse ne ressemble pas à celle de l\'app.'); return; }
+      garder(v); location.reload();
+    };
+  } else {
+    var cadre = document.getElementById('app');
+    cadre.hidden = false;
+    cadre.src = APP + location.search;
+    // Si le téléphone refuse d'afficher l'app dans le cadre (connexion Google bloquée), on l'ouvre directement.
+    var ouverte = false;
+    function directe() { if (!ouverte) { ouverte = true; location.replace(APP + location.search); } }
+    cadre.addEventListener('load', function () {
+      setTimeout(function () { try { if (!frames[0] || frames[0].length === 0) directe(); } catch (e) {} }, 1500);
+    });
+    setTimeout(function () { try { if (!frames[0] || frames[0].length === 0) directe(); } catch (e) {} }, 15000);
+  }
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  // garde l'app à la hauteur exacte de l'écran, même au retour d'une autre application
+  function ajusterCadre() { document.getElementById('app').style.height = window.innerHeight + 'px'; }
+  ajusterCadre();
+  window.addEventListener('resize', ajusterCadre);
+  window.addEventListener('pageshow', ajusterCadre);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { ajusterCadre(); setTimeout(ajusterCadre, 300); }
+  });
+</script>
+</body>
+</html>
