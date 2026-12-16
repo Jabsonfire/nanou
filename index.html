@@ -25,15 +25,23 @@
 <body>
 <div class="boite" id="reglage">
   <img src="sun-192.png" alt="">
-  <p><b>Bienvenue dans Nanou.</b><br>Ouvre une fois le lien personnel que Clément t'a envoyé, ou colle ici l'adresse de l'app (elle finit par /exec).</p>
+  <p><b>Il manque l'adresse de l'app.</b><br>Ouvre le lien complet que Clément t'a envoyé (il se termine par une longue suite de lettres). Sinon, colle ici l'adresse de l'app.</p>
   <input id="adresse" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
   <button id="ok">Enregistrer</button>
 </div>
+<div class="boite" id="installer">
+  <img src="apple-touch-icon.png" alt="" style="border-radius: 22px">
+  <p><b>Installe Nanou sur ton iPhone</b></p>
+  <p>1. Touche le bouton « … » en bas à droite, puis « Partager ».<br>2. Choisis « Sur l'écran d'accueil », puis « Ajouter ».<br>3. Ouvre ensuite Nanou depuis la nouvelle icône.</p>
+  <button id="ouvrir">Ouvrir Nanou sans l'installer</button>
+</div>
 <iframe id="app" title="Nanou" allow="clipboard-write" hidden></iframe>
 <script>
-  // L'adresse de l'app n'est pas écrite dans ce fichier public : elle est gardée sur le téléphone.
-  // On la donne une seule fois, avec un lien du type https://jabsonfire.github.io/nanou/#<identifiant du déploiement>.
+  // L'adresse de l'app n'est pas écrite dans ce fichier public. On la reçoit une fois par le lien personnel
+  // (https://jabsonfire.github.io/nanou/#<identifiant>), puis elle est gardée sur le téléphone.
   var CLE = 'nanou_adresse';
+  var IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var INSTALLEE = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   function lire() { try { return localStorage.getItem(CLE); } catch (e) { return null; } }
   function garder(v) { try { localStorage.setItem(CLE, v); } catch (e) {} }
   function normaliser(v) {
@@ -41,25 +49,43 @@
     if (/^[\w-]{30,}$/.test(v)) v = 'https://script.google.com/macros/s/' + v + '/exec';
     return /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v) ? v : null;
   }
+  function identifiant(url) { return url.split('/s/')[1].split('/')[0]; }
 
-  var recu = normaliser(decodeURIComponent(location.hash.slice(1)));
-  if (recu) { garder(recu); history.replaceState(null, '', location.pathname + location.search); }
-  var APP = lire();
+  var params = new URLSearchParams(location.search);
+  var recu = normaliser(decodeURIComponent(location.hash.slice(1))) || normaliser(params.get('a'));
+  if (recu) garder(recu);
+  var APP = recu || lire();
+
+  if (IOS && APP) {
+    // Sur iPhone, l'icône de l'écran d'accueil garde l'adresse de la page et pas ce qui est enregistré dans Safari :
+    // on met donc l'identifiant dans l'adresse, et on retire le manifeste pour que Safari reprenne cette adresse.
+    var m = document.querySelector('link[rel="manifest"]'); if (m) m.remove();
+    params.set('a', identifiant(APP));
+    history.replaceState(null, '', location.pathname + '?' + params.toString());
+  } else if (recu) {
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  params.delete('a');
+  var suite = params.toString() ? '?' + params.toString() : '';
 
   if (!APP) {
     document.getElementById('reglage').style.display = 'flex';
     document.getElementById('ok').onclick = function () {
       var v = normaliser(document.getElementById('adresse').value);
       if (!v) { alert('Cette adresse ne ressemble pas à celle de l\'app.'); return; }
-      garder(v); location.reload();
+      garder(v); location.href = location.pathname + '#' + identifiant(v); location.reload();
     };
+  } else if (IOS && !INSTALLEE) {
+    // Dans Safari : on explique d'abord comment installer l'icône.
+    document.getElementById('installer').style.display = 'flex';
+    document.getElementById('ouvrir').onclick = function () { location.href = APP + suite; };
   } else {
     var cadre = document.getElementById('app');
     cadre.hidden = false;
-    cadre.src = APP + location.search;
+    cadre.src = APP + suite;
     // Si le téléphone refuse d'afficher l'app dans le cadre (connexion Google bloquée), on l'ouvre directement.
     var ouverte = false;
-    function directe() { if (!ouverte) { ouverte = true; location.replace(APP + location.search); } }
+    function directe() { if (!ouverte) { ouverte = true; location.replace(APP + suite); } }
     cadre.addEventListener('load', function () {
       setTimeout(function () { try { if (!frames[0] || frames[0].length === 0) directe(); } catch (e) {} }, 1500);
     });
